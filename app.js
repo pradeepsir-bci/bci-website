@@ -14946,6 +14946,7 @@ async function openHtmlViewer(url, title) {
   _hvTitle = title || 'Notes';
 
   modal.style.display = 'flex';
+  modal.style.pointerEvents = 'auto';
   document.body.style.overflow = 'hidden';
   document.getElementById('html-viewer-title').textContent = _hvTitle;
   _hvSetState('loading');
@@ -15012,6 +15013,7 @@ function closeHtmlViewer() {
   if (!modal || modal.style.display !== 'flex') return;
   _hvTeardown();
   modal.style.display = 'none';
+  modal.style.pointerEvents = 'none';
   const audioM = document.getElementById('modal-audio-player');
   const pdfM   = document.getElementById('modal-pdf-viewer');
   if (!(audioM && audioM.style.display === 'flex') && !(pdfM && pdfM.style.display === 'flex')) {
