@@ -2296,6 +2296,78 @@ onpointerleave="this.style.transform='translateY(-50%) scale(1)'; this.style.bac
   </div>
 </div>
 
+<!-- Modal: HTML Note Viewer (Global — works for both student & admin) -->
+<!-- BCI is only the container: the note inside the iframe keeps its own design. -->
+<div id="modal-html-viewer" style="
+  display:none; position:fixed; top:0;left:0;right:0;bottom:0; z-index:9999;
+  background:rgba(0,0,0,0.92);
+  flex-direction:column; align-items:stretch; justify-content:flex-start;
+  overflow:hidden;
+">
+  <!-- Top Bar -->
+  <div style="
+    width:100%;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:8px 12px; gap:8px;
+    background:var(--bg-card,#1a1a2e); border-bottom:1px solid var(--border,#333);
+    flex-shrink:0; box-sizing:border-box;
+  ">
+    <!-- Title -->
+    <div id="html-viewer-title" style="
+      font-size:13px; font-weight:600; color:var(--text-white,#fff);
+      white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0;
+    ">Notes</div>
+
+    <!-- Right buttons -->
+    <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
+      <button onclick="htmlViewerDownload()" title="Download HTML"
+        style="background:var(--bg-card2,#252540); border:1px solid var(--border,#333);
+        color:var(--neon-blue,#00d4ff); border-radius:6px; padding:5px 9px;
+        font-size:13px; cursor:pointer;">⬇️</button>
+      <button onclick="closeHtmlViewer()" title="Close"
+        style="background:#ff4466; border:none; color:#fff;
+        border-radius:6px; padding:5px 10px; font-size:13px; cursor:pointer; font-weight:700;">✕</button>
+    </div>
+  </div>
+
+  <!-- Loading State -->
+  <div id="html-viewer-loading" style="
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:14px; color:var(--text-dim,#aaa); padding:60px 20px; flex:1;
+  ">
+    <div style="width:36px;height:36px;border:3px solid var(--border,#333);
+      border-top-color:var(--neon-blue,#00d4ff);border-radius:50%;
+      animation:spin 0.8s linear infinite;"></div>
+    <div style="font-size:14px;">Loading notes...</div>
+  </div>
+
+  <!-- Error State -->
+  <div id="html-viewer-error" style="
+    display:none; flex-direction:column; align-items:center; justify-content:center;
+    gap:14px; color:#ff4466; padding:60px 20px; flex:1; text-align:center;
+  ">
+    <div style="font-size:32px;">⚠️</div>
+    <div style="font-size:15px; font-weight:600;">Could not open notes</div>
+    <div id="html-viewer-error-msg" style="font-size:13px; color:var(--text-dim,#aaa); max-width:280px;"></div>
+    <div style="display:flex; gap:10px; margin-top:8px; flex-wrap:wrap; justify-content:center;">
+      <button onclick="htmlViewerDownload()"
+        style="background:var(--neon-blue,#00d4ff); color:#000;
+        border:none; border-radius:8px; padding:10px 20px; font-size:13px;
+        font-weight:700; cursor:pointer;">⬇️ Download HTML</button>
+      <button onclick="closeHtmlViewer()"
+        style="background:var(--bg-card2,#252540); color:var(--text-white,#fff);
+        border:1px solid var(--border,#333); border-radius:8px; padding:10px 20px;
+        font-size:13px; font-weight:700; cursor:pointer;">Close</button>
+    </div>
+  </div>
+
+  <!-- Sandboxed note frame. "allow-scripts" only — never add "allow-same-origin". -->
+  <iframe id="html-viewer-frame" title="HTML Notes"
+    sandbox="allow-scripts"
+    referrerpolicy="no-referrer"
+    style="display:none; width:100%; flex:1; min-height:0; border:0; background:#fff;"></iframe>
+</div>
+
 <!-- Modal: Registration Confirmation -->
 <div class="modal-overlay" id="modal-reg-confirm">
   <div class="modal" style="max-width:520px;">

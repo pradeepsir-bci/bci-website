@@ -14872,9 +14872,153 @@ function openMaterial(url, title, type) {
     return;
   }
 
-  // ── Case 4: PDF / other document → PDF.js viewer ─────────
+  // ── Case 4: HTML note (Cloudinary .html / .htm) → in-app HTML viewer ──
+  if (isHtmlNoteUrl(url)) {
+    openHtmlViewer(url, title || 'Notes');
+    return;
+  }
+
+  // ── Case 5: PDF / other document → PDF.js viewer ─────────
   openPdfViewer(url, title || 'Document');
 }
+
+// =============================================================
+// HTML NOTES VIEWER  (v2 — open / read / close / download only)
+// Position restore is planned for a future update.
+// =============================================================
+
+let _hvUrl       = '';
+let _hvTitle     = '';
+let _hvOpenToken = 0;
+let _hvRawBuf    = null;
+let _hvLoadTimer = null;
+let _hvKeyHandler = null;
+
+// Only our own Cloudinary links that end in .html / .htm
+function isHtmlNoteUrl(url) {
+  if (!url) return false;
+  try {
+    const a = document.createElement('a');
+    a.href = url;
+    if (a.hostname !== 'res.cloudinary.com') return false;
+    return /\.html?$/i.test(a.pathname);
+  } catch (e) { return false; }
+}
+
+function _hvSetState(state, msg) {
+  const L = document.getElementById('html-viewer-loading');
+  const E = document.getElementById('html-viewer-error');
+  const F = document.getElementById('html-viewer-frame');
+  if (L) L.style.display = (state === 'loading') ? 'flex' : 'none';
+  if (E) E.style.display = (state === 'error')   ? 'flex' : 'none';
+  if (F) F.style.display = (state === 'ready')   ? 'block' : 'none';
+  if (state === 'error') {
+    const em = document.getElementById('html-viewer-error-msg');
+    if (em) em.textContent = msg || '';
+  }
+}
+
+function _hvErrorMsg(err) {
+  const m = (err && err.message) ? String(err.message) : '';
+  if (m === 'timeout')           return 'Loading took too long. Check your internet and try again, or download the file.';
+  if (navigator.onLine === false) return 'No internet connection. Please connect and try again, or download the file.';
+  if (/^HTTP (403|404)/.test(m)) return 'This file is not available right now. Please tell your teacher.';
+  return 'Could not open this note. You can download it instead.';
+}
+
+function _hvTeardown() {
+  _hvOpenToken++;
+  clearTimeout(_hvLoadTimer); _hvLoadTimer = null;
+  if (_hvKeyHandler) { document.removeEventListener('keydown', _hvKeyHandler, false); _hvKeyHandler = null; }
+  const frame = document.getElementById('html-viewer-frame');
+  if (frame) { frame.onload = null; frame.style.display = 'none'; }
+  _hvRawBuf = null;
+  _hvUrl = ''; _hvTitle = '';
+}
+
+async function openHtmlViewer(url, title) {
+  const modal = document.getElementById('modal-html-viewer');
+  if (!modal) { window.open(url, '_blank', 'noopener,noreferrer'); return; }
+
+  _hvTeardown();
+  const token = ++_hvOpenToken;
+  _hvUrl   = url;
+  _hvTitle = title || 'Notes';
+
+  modal.style.display = 'flex';
+  document.body.style.overflow = 'hidden';
+  document.getElementById('html-viewer-title').textContent = _hvTitle;
+  _hvSetState('loading');
+
+  _hvKeyHandler = function (ev) {
+    if (ev.key === 'Escape' || ev.key === 'Esc' || ev.keyCode === 27) closeHtmlViewer();
+  };
+  document.addEventListener('keydown', _hvKeyHandler, false);
+
+  // 25-second safety timer — loading can never get stuck
+  _hvLoadTimer = setTimeout(function () {
+    if (token !== _hvOpenToken) return;
+    _hvOpenToken++;
+    _hvSetState('error', _hvErrorMsg(new Error('timeout')));
+  }, 25000);
+
+  try {
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const parts = await Promise.all([resp.clone().arrayBuffer(), resp.text()]);
+    if (token !== _hvOpenToken) return;
+    const text = parts[1];
+    if (!text || text.indexOf('<') === -1) throw new Error('not-html');
+    _hvRawBuf = parts[0];
+
+    const frame = document.getElementById('html-viewer-frame');
+    frame.onload = function () {
+      if (token !== _hvOpenToken) return;
+      clearTimeout(_hvLoadTimer); _hvLoadTimer = null;
+      _hvSetState('ready');
+    };
+    frame.srcdoc = text;   // srcdoc — no extra navigation, no blob URL
+  } catch (err) {
+    if (token !== _hvOpenToken) return;
+    clearTimeout(_hvLoadTimer); _hvLoadTimer = null;
+    console.warn('[HTML Viewer]', err);
+    _hvSetState('error', _hvErrorMsg(err));
+  }
+}
+
+function htmlViewerDownload() {
+  if (!_hvUrl) return;
+  const name = ((_hvTitle || 'BCI Notes').replace(/[\\\/:*?"<>|]+/g, '_').trim() || 'BCI Notes') + '.html';
+  if (_hvRawBuf) {
+    try {
+      const u = URL.createObjectURL(new Blob([_hvRawBuf], { type: 'text/html;charset=utf-8' }));
+      const a = document.createElement('a');
+      a.href = u; a.download = name; a.style.display = 'none';
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { try { document.body.removeChild(a); URL.revokeObjectURL(u); } catch (e) {} }, 1500);
+      return;
+    } catch (e) { /* fall through */ }
+  }
+  // Fallback: open Cloudinary link directly
+  const b = document.createElement('a');
+  b.href = _hvUrl; b.download = name; b.target = '_blank'; b.rel = 'noopener'; b.click();
+}
+
+// Close via X button or Escape
+// We do NOT call history.back() here — the {htmlViewer:true} entry
+// stays harmlessly in history and is absorbed by the popstate guard below.
+function closeHtmlViewer() {
+  const modal = document.getElementById('modal-html-viewer');
+  if (!modal || modal.style.display !== 'flex') return;
+  _hvTeardown();
+  modal.style.display = 'none';
+  const audioM = document.getElementById('modal-audio-player');
+  const pdfM   = document.getElementById('modal-pdf-viewer');
+  if (!(audioM && audioM.style.display === 'flex') && !(pdfM && pdfM.style.display === 'flex')) {
+    document.body.style.overflow = '';
+  }
+}
+
 
 // =============================================================
 // PDF.js IN-APP VIEWER
