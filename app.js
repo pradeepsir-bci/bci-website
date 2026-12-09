@@ -122,6 +122,7 @@ function showPage(pageId, addHistory = true) {
   if (dashArea) dashArea.style.display = 'none';
   const adminDashArea = document.getElementById('admin-dashboard-area');
   if (adminDashArea) adminDashArea.style.display = 'none';
+  _syncMobileMenuBtn();   // public page → no hamburger
 
   // Re-apply saved logo + institute data to homepage elements whenever
   // returning to the public homepage (after logout or session expiry).
@@ -305,6 +306,24 @@ async function checkAndAutoUnlock() {
 }
 // Run auto-unlock check every 60 seconds
 setInterval(checkAndAutoUnlock, 60000);
+
+// =============================================================
+// UTILITY: Hamburger button belongs to the logged-in dashboards only
+// On mobile the CSS shows #mobileMenuBtn on EVERY page
+// (display:flex !important), so we hide it here with an inline
+// !important style whenever no dashboard is visible.
+// =============================================================
+function _syncMobileMenuBtn() {
+  const btn = document.getElementById('mobileMenuBtn');
+  if (!btn) return;
+  const d = document.getElementById('dashboard-area');
+  const a = document.getElementById('admin-dashboard-area');
+  const loggedIn = (d && d.style.display === 'block') || (a && a.style.display === 'block');
+  if (loggedIn) btn.style.removeProperty('display');            // let the normal CSS decide
+  else          btn.style.setProperty('display', 'none', 'important');
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _syncMobileMenuBtn);
+else _syncMobileMenuBtn();
 
 // =============================================================
 // UTILITY: Mobile sidebar toggle
@@ -3538,6 +3557,7 @@ async function initStudentDashboard() {
 
   // Show dashboard
   document.getElementById('dashboard-area').style.display = 'block';
+  _syncMobileMenuBtn();   // logged in → hamburger allowed
 
   // Push initial history state so back button works from the start
   history.replaceState({ page: 's-page-home', area: 'student' }, '', '#s-page-home'); // replace login entry — back button won't return to login
@@ -7342,6 +7362,7 @@ async function initAdminDashboard() {
   await loadInstituteInfo();
 
   document.getElementById('admin-dashboard-area').style.display = 'block';
+  _syncMobileMenuBtn();   // logged in → hamburger allowed
 
   // Push initial history state so back button works from the start
   history.replaceState({ page: 'a-page-home', area: 'admin' }, '', '#a-page-home'); // replace login entry — back button won't return to login

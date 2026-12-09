@@ -49,7 +49,8 @@ setTimeout(function(){if(toast.parentElement)toast.remove();},duration);}// ====
 // Disable browser auto-scroll-restoration — prevents random scroll jumps on SPA navigation
 if('scrollRestoration'in history)history.scrollRestoration='manual';function showPage(pageId){var _document$querySelect;var addHistory=arguments.length>1&&arguments[1]!==undefined?arguments[1]:true;window.scrollTo(0,0);// always start from top on page switch
 document.querySelectorAll('.page').forEach(function(p){return p.classList.remove('active');});var page=document.getElementById(pageId);if(page){page.classList.add('active');AppState.currentPage=pageId;}document.querySelectorAll('.nav-item').forEach(function(n){return n.classList.remove('active');});var navItem=document.querySelector(".nav-item[data-page=\"".concat(pageId,"\"]"));if(navItem)navItem.classList.add('active');(_document$querySelect=document.querySelector('.sidebar'))===null||_document$querySelect===void 0||_document$querySelect.classList.remove('mobile-open');var bd0=document.getElementById('sidebar-backdrop');if(bd0)bd0.style.display='none';// Always hide both dashboard areas when navigating to a public page.
-var dashArea=document.getElementById('dashboard-area');if(dashArea)dashArea.style.display='none';var adminDashArea=document.getElementById('admin-dashboard-area');if(adminDashArea)adminDashArea.style.display='none';// Re-apply saved logo + institute data to homepage elements whenever
+var dashArea=document.getElementById('dashboard-area');if(dashArea)dashArea.style.display='none';var adminDashArea=document.getElementById('admin-dashboard-area');if(adminDashArea)adminDashArea.style.display='none';_syncMobileMenuBtn();// public page → no hamburger
+// Re-apply saved logo + institute data to homepage elements whenever
 // returning to the public homepage (after logout or session expiry).
 if(pageId==='page-home'){loadInstituteInfo();// async, non-blocking — updates homepage logo + text
 }if(addHistory){history.pushState({page:pageId,area:'public'},'',"#".concat(pageId));}}// =============================================================
@@ -89,6 +90,13 @@ _context4.n=1;return db.collection('folders').where('isLocked','==',true).where(
 _context4.n=2;return db.collection('materials').where('isLocked','==',true).where('unlockTimer','<=',now).get();case 2:lockedMaterials=_context4.v;lockedMaterials.forEach(function(doc){db.collection('materials').doc(doc.id).update({isLocked:false,unlockTimer:null});});_context4.n=4;break;case 3:_context4.p=3;_t3=_context4.v;// Silent — runs in background
 console.log('Auto-unlock check:',_t3.message);case 4:return _context4.a(2);}},_callee4,null,[[0,3]]);}));return _checkAndAutoUnlock.apply(this,arguments);}// Run auto-unlock check every 60 seconds
 setInterval(checkAndAutoUnlock,60000);// =============================================================
+// UTILITY: Hamburger button belongs to the logged-in dashboards only
+// On mobile the CSS shows #mobileMenuBtn on EVERY page
+// (display:flex !important), so we hide it here with an inline
+// !important style whenever no dashboard is visible.
+// =============================================================
+function _syncMobileMenuBtn(){var btn=document.getElementById('mobileMenuBtn');if(!btn)return;var d=document.getElementById('dashboard-area');var a=document.getElementById('admin-dashboard-area');var loggedIn=d&&d.style.display==='block'||a&&a.style.display==='block';if(loggedIn)btn.style.removeProperty('display');// let the normal CSS decide
+else btn.style.setProperty('display','none','important');}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',_syncMobileMenuBtn);else _syncMobileMenuBtn();// =============================================================
 // UTILITY: Mobile sidebar toggle
 // =============================================================
 function toggleMobileSidebar(){var sidebar=document.querySelector('.sidebar');var backdrop=document.getElementById('sidebar-backdrop');if(!sidebar)return;var isOpen=sidebar.classList.toggle('mobile-open');if(backdrop){if(isOpen){backdrop.style.display='block';// Small delay so display:block renders before opacity transition
@@ -378,7 +386,8 @@ overallAllEl=document.getElementById('s-rank-overall-all');overallClassEl=docume
 document.querySelectorAll('.page').forEach(function(p){return p.classList.remove('active');});// Load class name map so getClassName works correctly
 if(window._classNameMap){_context25.n=4;break;}_context25.p=1;_context25.n=2;return db.collection('classes').get();case 2:classSnap=_context25.v;window._classNameMap={};classSnap.forEach(function(doc){window._classNameMap[doc.id]=doc.data().name||doc.id;});_context25.n=4;break;case 3:_context25.p=3;_t30=_context25.v;window._classNameMap={};case 4:// Build dashboard HTML
 buildStudentDashboardHTML();// Show dashboard
-document.getElementById('dashboard-area').style.display='block';// Push initial history state so back button works from the start
+document.getElementById('dashboard-area').style.display='block';_syncMobileMenuBtn();// logged in → hamburger allowed
+// Push initial history state so back button works from the start
 history.replaceState({page:'s-page-home',area:'student'},'','#s-page-home');// replace login entry — back button won't return to login
 // Load all data
 loadStudentStats();loadStudentHomeNotices();loadStudentRecentMaterials();loadStudentRanks();// Always await institute data so logo appears immediately without needing a refresh
@@ -623,7 +632,8 @@ if(btn){btn.textContent='✅ Saved!';btn.style.background='#00a86b';setTimeout(f
 setTimeout(_notifCheckUnread,1500);// slight delay to let Firebase connect
 document.querySelectorAll('.page').forEach(function(p){return p.classList.remove('active');});buildAdminDashboardHTML();// ── Load institute info FIRST (awaited) so logo + name appear immediately ──
 // This prevents the "logo missing on first load, shows after refresh" bug.
-_context39.n=1;return loadInstituteInfo();case 1:document.getElementById('admin-dashboard-area').style.display='block';// Push initial history state so back button works from the start
+_context39.n=1;return loadInstituteInfo();case 1:document.getElementById('admin-dashboard-area').style.display='block';_syncMobileMenuBtn();// logged in → hamburger allowed
+// Push initial history state so back button works from the start
 history.replaceState({page:'a-page-home',area:'admin'},'','#a-page-home');// replace login entry — back button won't return to login
 // Load all dashboard data
 loadAdminStats();loadAdminHomePending();loadClassesIntoAdminDropdowns();console.log('✅ Admin dashboard initialized');case 2:return _context39.a(2);}},_callee37);}));return _initAdminDashboard.apply(this,arguments);}// =============================================================
