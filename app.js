@@ -4211,6 +4211,12 @@ async function loadStudentFolders(parentFolderId = null) {
   const classId = AppState.currentUser.class;
   AppState.currentFolderId = parentFolderId;
 
+  // Root view = empty breadcrumb trail. Without this, re-opening "Study Materials"
+  // (sidebar / dashboard shortcut) or pressing Back to that page showed the root
+  // folders under an OLD path, and every folder click then added to the old path.
+  if (parentFolderId === null) AppState.breadcrumbs = [];
+  updateStudentBreadcrumb();   // always show the trail that matches what is listed
+
   try {
     // Run auto-unlock in background — don't block folder loading
     checkAndAutoUnlock(); // no await — fires and forgets
