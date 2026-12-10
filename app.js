@@ -158,6 +158,22 @@ function toggleSection(sectionId, headerEl) {
 // BROWSER BACK BUTTON — History API (SPA navigation)
 // =============================================================
 window.addEventListener('popstate', (e) => {
+  // If HTML notes viewer is open — phone Back button closes it (same as the X button)
+  const htmlModal = document.getElementById('modal-html-viewer');
+  if (htmlModal && htmlModal.style.display === 'flex') {
+    _hvFinishClose();
+    return;
+  }
+  // popstate caused by our own history.back() after X / Escape — nothing else to do
+  if (_hvIgnorePop) {
+    _hvIgnorePop = false;
+    clearTimeout(_hvIgnoreTimer);
+    return;
+  }
+  // Stale htmlViewer entry reached (e.g. Forward button) — ignore
+  if (e.state && e.state.htmlViewer) {
+    return;
+  }
   // If PDF viewer is open — back button closes it
   const pdfModal = document.getElementById('modal-pdf-viewer');
   if (pdfModal && pdfModal.style.display === 'flex') {
@@ -14910,8 +14926,8 @@ function openMaterial(url, title, type) {
 }
 
 // =============================================================
-// HTML NOTES VIEWER  (v2 — open / read / close / download only)
-// Position restore is planned for a future update.
+// HTML NOTES VIEWER  (v3 — open / read / close / download + phone Back button)
+// Reading-position restore is planned for a future update.
 // =============================================================
 
 let _hvUrl       = '';
@@ -14920,6 +14936,8 @@ let _hvOpenToken = 0;
 let _hvRawBuf    = null;
 let _hvLoadTimer = null;
 let _hvKeyHandler = null;
+let _hvIgnorePop  = false;   // absorbs the popstate caused by OUR OWN history.back() after X / Escape
+let _hvIgnoreTimer = null;
 
 // Only our own Cloudinary links that end in .html / .htm
 function isHtmlNoteUrl(url) {
@@ -14957,16 +14975,62 @@ function _hvTeardown() {
   _hvOpenToken++;
   clearTimeout(_hvLoadTimer); _hvLoadTimer = null;
   if (_hvKeyHandler) { document.removeEventListener('keydown', _hvKeyHandler, false); _hvKeyHandler = null; }
-  const frame = document.getElementById('html-viewer-frame');
-  if (frame) { frame.onload = null; frame.style.display = 'none'; }
+  _hvRemoveFrame();
   _hvRawBuf = null;
   _hvUrl = ''; _hvTitle = '';
+}
+
+// Remove the note iframe from the page completely.
+function _hvRemoveFrame() {
+  const f = document.getElementById('html-viewer-frame');
+  if (f) { f.onload = null; if (f.parentNode) f.parentNode.removeChild(f); }
+}
+
+// Build a FRESH iframe for every note.
+// Why: the first load of a brand-new iframe REPLACES its blank page and adds nothing
+// to the browser history. Re-using one iframe added an extra history entry on every
+// later open, so the phone Back button needed several presses to close the viewer.
+function _hvCreateFrame() {
+  const f = document.createElement('iframe');
+  f.id = 'html-viewer-frame';
+  f.title = 'HTML Notes';
+  f.setAttribute('sandbox', 'allow-scripts');          // scripts only — never allow-same-origin
+  f.setAttribute('referrerpolicy', 'no-referrer');
+  f.style.cssText = 'display:none; width:100%; flex:1; min-height:0; border:0; background:#fff;';
+  return f;
+}
+
+// In-note links such as <a href="#section"> would, inside this iframe, resolve against
+// BCI's own address and load the whole BCI website INSIDE the note. This tiny script
+// (added to the on-screen copy only — never to the Download copy) turns them into
+// "scroll to that section". Plain old JavaScript in a string: Babel does not touch it.
+const _HV_ANCHOR_SCRIPT =
+  '(function(){document.addEventListener("click",function(e){' +
+  'if(e.defaultPrevented){return;}' +
+  'var a=e.target;' +
+  'while(a&&a!==document){if(a.tagName==="A"&&(a.getAttribute("href")||"").charAt(0)==="#"){break;}a=a.parentNode;}' +
+  'if(!a||a===document){return;}' +
+  'e.preventDefault();' +
+  'var id=a.getAttribute("href").slice(1);' +
+  'if(!id){window.scrollTo(0,0);return;}' +
+  'try{id=decodeURIComponent(id);}catch(x){}' +
+  'var t=document.getElementById(id)||document.getElementsByName(id)[0];' +
+  'if(t&&t.scrollIntoView){t.scrollIntoView();}' +
+  '},false);})();';
+
+function _hvPrepareHtml(html) {
+  const tag = '<script>' + _HV_ANCHOR_SCRIPT + '<\/script>';
+  let idx = -1, m;
+  const re = /<\/body\s*>/gi;
+  while ((m = re.exec(html)) !== null) idx = m.index;     // last </body>
+  return idx < 0 ? html + tag : html.slice(0, idx) + tag + html.slice(idx);
 }
 
 async function openHtmlViewer(url, title) {
   const modal = document.getElementById('modal-html-viewer');
   if (!modal) { window.open(url, '_blank', 'noopener,noreferrer'); return; }
 
+  const wasOpen = modal.style.display === 'flex';
   _hvTeardown();
   const token = ++_hvOpenToken;
   _hvUrl   = url;
@@ -14974,6 +15038,8 @@ async function openHtmlViewer(url, title) {
 
   modal.style.display = 'flex';
   modal.style.pointerEvents = 'auto';
+  // One history entry so the phone Back button can close the viewer (not pushed twice)
+  if (!wasOpen) history.pushState({ htmlViewer: true }, '', location.href);
   document.body.style.overflow = 'hidden';
   document.getElementById('html-viewer-title').textContent = _hvTitle;
   _hvSetState('loading');
@@ -14999,13 +15065,14 @@ async function openHtmlViewer(url, title) {
     if (!text || text.indexOf('<') === -1) throw new Error('not-html');
     _hvRawBuf = parts[0];
 
-    const frame = document.getElementById('html-viewer-frame');
+    const frame = _hvCreateFrame();
     frame.onload = function () {
       if (token !== _hvOpenToken) return;
       clearTimeout(_hvLoadTimer); _hvLoadTimer = null;
       _hvSetState('ready');
     };
-    frame.srcdoc = text;   // srcdoc — no extra navigation, no blob URL
+    frame.srcdoc = _hvPrepareHtml(text);   // on-screen copy only; Download keeps the original bytes
+    modal.appendChild(frame);
   } catch (err) {
     if (token !== _hvOpenToken) return;
     clearTimeout(_hvLoadTimer); _hvLoadTimer = null;
@@ -15032,12 +15099,10 @@ function htmlViewerDownload() {
   b.href = _hvUrl; b.download = name; b.target = '_blank'; b.rel = 'noopener'; b.click();
 }
 
-// Close via X button or Escape
-// We do NOT call history.back() here — the {htmlViewer:true} entry
-// stays harmlessly in history and is absorbed by the popstate guard below.
-function closeHtmlViewer() {
+// Hide the viewer and clean up. Does NOT touch browser history.
+function _hvFinishClose() {
   const modal = document.getElementById('modal-html-viewer');
-  if (!modal || modal.style.display !== 'flex') return;
+  if (!modal) return;
   _hvTeardown();
   modal.style.display = 'none';
   modal.style.pointerEvents = 'none';
@@ -15045,6 +15110,20 @@ function closeHtmlViewer() {
   const pdfM   = document.getElementById('modal-pdf-viewer');
   if (!(audioM && audioM.style.display === 'flex') && !(pdfM && pdfM.style.display === 'flex')) {
     document.body.style.overflow = '';
+  }
+}
+
+// X button / Escape: close, then remove the history entry we added when opening.
+// The popstate that this causes is absorbed (so the page behind is NOT reloaded).
+function closeHtmlViewer() {
+  const modal = document.getElementById('modal-html-viewer');
+  if (!modal || modal.style.display !== 'flex') return;
+  _hvFinishClose();
+  if (history.state && history.state.htmlViewer) {
+    _hvIgnorePop = true;
+    clearTimeout(_hvIgnoreTimer);
+    _hvIgnoreTimer = setTimeout(function () { _hvIgnorePop = false; }, 800);  // never stays stuck
+    history.back();
   }
 }
 
