@@ -4584,6 +4584,19 @@ function buildFileItemHTML(fileId, file, isAdmin = false) {
       </div>
     </div>` : '';
 
+  // Admin open button — opens the file exactly like a student sees it
+  // (PDF viewer / HTML viewer / audio player / video, image, Drive link) by calling the same
+  // openMaterial(). Link and title are URL-encoded so quotes or special characters in a
+  // title can never break the button.
+  const _enc = (v) => { try { return encodeURIComponent(v || '').replace(/'/g, '%27'); } catch (e) { return ''; } };
+  const adminOpenBtn = isAdmin ? (file.link ? `
+    <button class="btn btn-primary btn-sm" style="border:none;cursor:pointer;"
+            onclick="openMaterial(decodeURIComponent('${_enc(file.link)}'), decodeURIComponent('${_enc(file.title)}'), '${file.type||''}')"
+            title="Open this file (same view as students)">
+      📂 Open
+    </button>` : `
+    <span style="font-size:var(--fs-xs); color:var(--text-dim);">No link</span>`) : '';
+
   // Student open button
   const studentBtn = !isAdmin ? `
     ${file.link ? `
@@ -4624,7 +4637,7 @@ function buildFileItemHTML(fileId, file, isAdmin = false) {
         })() : ''}
       </div>
       <div class="file-actions">
-        ${adminDesktopBtns}
+        ${adminOpenBtn}${adminDesktopBtns}
         ${adminMobileMenu}
         ${studentBtn}
       </div>
